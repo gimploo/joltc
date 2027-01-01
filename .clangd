@@ -1,0 +1,5 @@
+CompileFlags:
+  CompilationDatabase: build/ # Point directly to where ninja outputs compile_commands.json
+  Add:
+    - -std=c++17
+    - -I/home/simploo/dev/projects/project-vedanta/lib/joltc/build/_deps/joltphysics-src

@@ -143,6 +143,17 @@ typedef struct JPH_ContactManifold						JPH_ContactManifold;
 typedef struct JPH_GroupFilter							JPH_GroupFilter;
 typedef struct JPH_GroupFilterTable						JPH_GroupFilterTable;  /* Inherits JPH_GroupFilter */
 
+typedef struct {
+
+	uint64_t object_exclude_mask;
+	uint64_t object_include_mask;
+
+	uint64_t broadphase_exclude_mask;
+	uint64_t broadphase_include_mask;
+
+} JPH_CollisionFilterMask;
+
+
 /* Enums */
 typedef enum JPH_PhysicsUpdateError {
 	JPH_PhysicsUpdateError_None = 0,
@@ -2272,16 +2283,14 @@ JPH_CAPI bool JPH_BroadPhaseQuery_CollidePoint(const JPH_BroadPhaseQuery* query,
 JPH_CAPI bool JPH_NarrowPhaseQuery_CastRay(const JPH_NarrowPhaseQuery* query,
 	const JPH_RVec3* origin, const JPH_Vec3* direction,
 	JPH_RayCastResult* hit,
-	const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter,
-	const JPH_ObjectLayerFilter* objectLayerFilter,
+	const JPH_CollisionFilterMask collisionFilterMask,
 	const JPH_BodyFilter* bodyFilter);
 
 JPH_CAPI bool JPH_NarrowPhaseQuery_CastRay2(const JPH_NarrowPhaseQuery* query,
 	const JPH_RVec3* origin, const JPH_Vec3* direction,
 	const JPH_RayCastSettings* rayCastSettings,
 	JPH_CastRayCollectorCallback* callback, void* userData,
-	const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter,
-	const JPH_ObjectLayerFilter* objectLayerFilter,
+	const JPH_CollisionFilterMask collisionFilterMask,
 	const JPH_BodyFilter* bodyFilter,
 	const JPH_ShapeFilter* shapeFilter);
 
@@ -2290,8 +2299,7 @@ JPH_CAPI bool JPH_NarrowPhaseQuery_CastRay3(const JPH_NarrowPhaseQuery* query,
 	const JPH_RayCastSettings* rayCastSettings,
 	JPH_CollisionCollectorType collectorType,
 	JPH_CastRayResultCallback* callback, void* userData,
-	const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter,
-	const JPH_ObjectLayerFilter* objectLayerFilter,
+	const JPH_CollisionFilterMask collisionFilterMask,
 	const JPH_BodyFilter* bodyFilter,
 	const JPH_ShapeFilter* shapeFilter);
 
@@ -2355,6 +2363,15 @@ JPH_CAPI bool JPH_NarrowPhaseQuery_CastShape2(const JPH_NarrowPhaseQuery* query,
 	const JPH_ObjectLayerFilter* objectLayerFilter,
 	const JPH_BodyFilter* bodyFilter,
 	const JPH_ShapeFilter* shapeFilter);
+
+JPH_CAPI bool JPH_NarrowPhaseQuery_CastShape3(const JPH_NarrowPhaseQuery* query,
+	const JPH_Shape* shape,
+	const JPH_RMat4* worldTransform, const JPH_Vec3* direction,
+	const JPH_ShapeCastSettings* settings,
+	JPH_RVec3* baseOffset,
+	JPH_CollisionCollectorType collectorType,
+	JPH_CastShapeResultCallback* callback, void* userData,
+	const JPH_CollisionFilterMask collisionfiltermask);
 
 //--------------------------------------------------------------------------------------------------
 // JPH_Body
@@ -2512,11 +2529,13 @@ typedef struct JPH_BroadPhaseLayerFilter_Procs {
 	bool(JPH_API_CALL* ShouldCollide)(void* userData, JPH_BroadPhaseLayer layer);
 } JPH_BroadPhaseLayerFilter_Procs;
 
+//TODO: check whether to remove this
 JPH_CAPI void JPH_BroadPhaseLayerFilter_SetProcs(const JPH_BroadPhaseLayerFilter_Procs* procs);
 JPH_CAPI JPH_BroadPhaseLayerFilter* JPH_BroadPhaseLayerFilter_Create(void* userData);
 JPH_CAPI void JPH_BroadPhaseLayerFilter_Destroy(JPH_BroadPhaseLayerFilter* filter);
 
 /* JPH_ObjectLayerFilter */
+//TODO: check whether to remove this
 typedef struct JPH_ObjectLayerFilter_Procs {
 	bool(JPH_API_CALL* ShouldCollide)(void* userData, JPH_ObjectLayer layer);
 } JPH_ObjectLayerFilter_Procs;

@@ -1386,57 +1386,38 @@ const JPH_BodyLockInterface* JPH_PhysicsSystem_GetBodyLockInterfaceNoLock(const 
 	return reinterpret_cast<const JPH_BodyLockInterface*>(&system->physicsSystem->GetBodyLockInterfaceNoLock());
 }
 
-/* JPH_BroadPhaseLayerFilter */
-static const JPH::BroadPhaseLayerFilter& ToJolt(const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter)
-{
-	static const JPH::BroadPhaseLayerFilter g_defaultBroadPhaseLayerFilter = {};
-	return broadPhaseLayerFilter ? *reinterpret_cast<const JPH::BroadPhaseLayerFilter*>(broadPhaseLayerFilter) : g_defaultBroadPhaseLayerFilter;
-}
+struct Jolt_CollisionFilterMask final : JPH::ObjectLayerFilter, JPH::BroadPhaseLayerFilter {
 
-class ManagedBroadPhaseLayerFilter final : public JPH::BroadPhaseLayerFilter
-{
-public:
-	static const JPH_BroadPhaseLayerFilter_Procs* s_Procs;
-	void* userData = nullptr;
+	const uint64 objectlayer_exclude_mask;
+	const uint64 objectlayer_include_mask;
 
-	ManagedBroadPhaseLayerFilter(void* userData_)
-		: userData(userData_)
+	const uint64 broadphase_exclude_mask;
+	const uint64 broadphase_include_mask;
+
+	explicit Jolt_CollisionFilterMask(const JPH_CollisionFilterMask filtermask): 
+		objectlayer_exclude_mask(filtermask.object_exclude_mask),
+		broadphase_exclude_mask(filtermask.broadphase_exclude_mask),
+		objectlayer_include_mask(filtermask.object_include_mask),
+		broadphase_include_mask(filtermask.broadphase_include_mask)
+	{}
+
+	bool ShouldCollide(const ObjectLayer inLayer) const override
 	{
+		const bool to_include = (objectlayer_include_mask == 0) || (objectlayer_include_mask & (uint64(1) << inLayer)) != 0;
+		const bool to_exclude = (objectlayer_exclude_mask & (uint64(1) << inLayer)) != 0;
 
+		return to_include && !to_exclude;
 	}
 
-	bool ShouldCollide(BroadPhaseLayer inLayer) const override
+	bool ShouldCollide(const BroadPhaseLayer inLayer) const override
 	{
-		if (s_Procs != nullptr
-			&& s_Procs->ShouldCollide)
-		{
-			return s_Procs->ShouldCollide(userData, static_cast<JPH_BroadPhaseLayer>(inLayer));
-		}
+		const bool to_include = (broadphase_include_mask == 0) || (broadphase_include_mask & (uint64(1) << inLayer.GetValue())) != 0;
+		const bool to_exclude = (broadphase_exclude_mask & (uint64(1) << inLayer.GetValue())) != 0;
 
-		return true;
+		return to_include && !to_exclude;
 	}
+
 };
-
-const JPH_BroadPhaseLayerFilter_Procs* ManagedBroadPhaseLayerFilter::s_Procs = nullptr;
-
-void JPH_BroadPhaseLayerFilter_SetProcs(const JPH_BroadPhaseLayerFilter_Procs* procs)
-{
-	ManagedBroadPhaseLayerFilter::s_Procs = procs;
-}
-
-JPH_BroadPhaseLayerFilter* JPH_BroadPhaseLayerFilter_Create(void* userData)
-{
-	auto filter = new ManagedBroadPhaseLayerFilter(userData);
-	return reinterpret_cast<JPH_BroadPhaseLayerFilter*>(filter);
-}
-
-void JPH_BroadPhaseLayerFilter_Destroy(JPH_BroadPhaseLayerFilter* filter)
-{
-	if (filter)
-	{
-		delete reinterpret_cast<ManagedBroadPhaseLayerFilter*>(filter);
-	}
-}
 
 /* JPH_ObjectLayerFilter */
 static const JPH::ObjectLayerFilter& ToJolt(const JPH_ObjectLayerFilter* objectLayerFilter)
@@ -1445,50 +1426,14 @@ static const JPH::ObjectLayerFilter& ToJolt(const JPH_ObjectLayerFilter* objectL
 	return objectLayerFilter ? *reinterpret_cast<const JPH::ObjectLayerFilter*>(objectLayerFilter) : g_defaultObjectLayerFilter;
 }
 
-class ManagedObjectLayerFilter final : public JPH::ObjectLayerFilter
+/* JPH_BroadPhaseLayerFilter */
+static const JPH::BroadPhaseLayerFilter& ToJolt(const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter)
 {
-public:
-	static const JPH_ObjectLayerFilter_Procs* s_Procs;
-	void* userData = nullptr;
-
-	ManagedObjectLayerFilter(void* userData_)
-		: userData(userData_)
-	{
-
-	}
-
-	bool ShouldCollide(ObjectLayer inLayer) const override
-	{
-		if (s_Procs != nullptr
-			&& s_Procs->ShouldCollide)
-		{
-			return s_Procs->ShouldCollide(userData, static_cast<JPH_ObjectLayer>(inLayer));
-		}
-
-		return true;
-	}
-};
-
-const JPH_ObjectLayerFilter_Procs* ManagedObjectLayerFilter::s_Procs = nullptr;
-
-void JPH_ObjectLayerFilter_SetProcs(const JPH_ObjectLayerFilter_Procs* procs)
-{
-	ManagedObjectLayerFilter::s_Procs = procs;
+	static const JPH::BroadPhaseLayerFilter g_defaultBroadPhaseLayerFilter = {};
+	return broadPhaseLayerFilter ? *reinterpret_cast<const JPH::BroadPhaseLayerFilter*>(broadPhaseLayerFilter) : g_defaultBroadPhaseLayerFilter;
 }
 
-JPH_ObjectLayerFilter* JPH_ObjectLayerFilter_Create(void* userData)
-{
-	auto filter = new ManagedObjectLayerFilter(userData);
-	return reinterpret_cast<JPH_ObjectLayerFilter*>(filter);
-}
 
-void JPH_ObjectLayerFilter_Destroy(JPH_ObjectLayerFilter* filter)
-{
-	if (filter)
-	{
-		delete reinterpret_cast<ManagedObjectLayerFilter*>(filter);
-	}
-}
 
 /* JPH_BodyFilter */
 static const JPH::BodyFilter& ToJolt(const JPH_BodyFilter* bodyFilter)
@@ -7495,8 +7440,7 @@ public:
 bool JPH_NarrowPhaseQuery_CastRay(const JPH_NarrowPhaseQuery* query,
 	const JPH_RVec3* origin, const JPH_Vec3* direction,
 	JPH_RayCastResult* hit,
-	const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter,
-	const JPH_ObjectLayerFilter* objectLayerFilter,
+	const JPH_CollisionFilterMask collisionFilterMask,
 	const JPH_BodyFilter* bodyFilter)
 {
 	JPH_ASSERT(query && origin && direction && hit);
@@ -7508,8 +7452,8 @@ bool JPH_NarrowPhaseQuery_CastRay(const JPH_NarrowPhaseQuery* query,
 	const bool hadHit = joltQuery->CastRay(
 		ray,
 		result,
-		ToJolt(broadPhaseLayerFilter),
-		ToJolt(objectLayerFilter),
+		Jolt_CollisionFilterMask(collisionFilterMask),
+		Jolt_CollisionFilterMask(collisionFilterMask),
 		ToJolt(bodyFilter)
 	);
 
@@ -7527,8 +7471,7 @@ bool JPH_NarrowPhaseQuery_CastRay2(const JPH_NarrowPhaseQuery* query,
 	const JPH_RVec3* origin, const JPH_Vec3* direction,
 	const JPH_RayCastSettings* rayCastSettings,
 	JPH_CastRayCollectorCallback* callback, void* userData,
-	const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter,
-	const JPH_ObjectLayerFilter* objectLayerFilter,
+	const JPH_CollisionFilterMask collisionFilterMask,
 	const JPH_BodyFilter* bodyFilter,
 	const JPH_ShapeFilter* shapeFilter)
 {
@@ -7541,8 +7484,8 @@ bool JPH_NarrowPhaseQuery_CastRay2(const JPH_NarrowPhaseQuery* query,
 		ray,
 		raySettings,
 		collector,
-		ToJolt(broadPhaseLayerFilter),
-		ToJolt(objectLayerFilter),
+		Jolt_CollisionFilterMask(collisionFilterMask),
+		Jolt_CollisionFilterMask(collisionFilterMask),
 		ToJolt(bodyFilter),
 		ToJolt(shapeFilter)
 	);
@@ -7555,8 +7498,7 @@ bool JPH_NarrowPhaseQuery_CastRay3(const JPH_NarrowPhaseQuery* query,
 	const JPH_RayCastSettings* rayCastSettings,
 	JPH_CollisionCollectorType collectorType,
 	JPH_CastRayResultCallback* callback, void* userData,
-	const JPH_BroadPhaseLayerFilter* broadPhaseLayerFilter,
-	const JPH_ObjectLayerFilter* objectLayerFilter,
+	const JPH_CollisionFilterMask collisionFilterMask,
 	const JPH_BodyFilter* bodyFilter,
 	const JPH_ShapeFilter* shapeFilter)
 {
@@ -7574,8 +7516,8 @@ bool JPH_NarrowPhaseQuery_CastRay3(const JPH_NarrowPhaseQuery* query,
 				ray,
 				raySettings,
 				collector,
-				ToJolt(broadPhaseLayerFilter),
-				ToJolt(objectLayerFilter),
+				Jolt_CollisionFilterMask(collisionFilterMask),
+				Jolt_CollisionFilterMask(collisionFilterMask),
 				ToJolt(bodyFilter),
 				ToJolt(shapeFilter)
 			);
@@ -7603,8 +7545,8 @@ bool JPH_NarrowPhaseQuery_CastRay3(const JPH_NarrowPhaseQuery* query,
 				ray,
 				raySettings,
 				collector,
-				ToJolt(broadPhaseLayerFilter),
-				ToJolt(objectLayerFilter),
+				Jolt_CollisionFilterMask(collisionFilterMask),
+				Jolt_CollisionFilterMask(collisionFilterMask),
 				ToJolt(bodyFilter),
 				ToJolt(shapeFilter)
 			);
@@ -7627,8 +7569,8 @@ bool JPH_NarrowPhaseQuery_CastRay3(const JPH_NarrowPhaseQuery* query,
 				ray,
 				raySettings,
 				collector,
-				ToJolt(broadPhaseLayerFilter),
-				ToJolt(objectLayerFilter),
+				Jolt_CollisionFilterMask(collisionFilterMask),
+				Jolt_CollisionFilterMask(collisionFilterMask),
 				ToJolt(bodyFilter),
 				ToJolt(shapeFilter)
 			);
@@ -7947,6 +7889,140 @@ bool JPH_NarrowPhaseQuery_CastShape(const JPH_NarrowPhaseQuery* query,
 	);
 
 	return collector.hadHit;
+}
+
+bool JPH_NarrowPhaseQuery_CastShape3(const JPH_NarrowPhaseQuery* query,
+	const JPH_Shape* shape,
+	const JPH_RMat4* worldTransform, const JPH_Vec3* direction,
+	const JPH_ShapeCastSettings* settings,
+	JPH_RVec3* baseOffset,
+	JPH_CollisionCollectorType collectorType,
+	JPH_CastShapeResultCallback* callback, void* userData,
+	const JPH_CollisionFilterMask collisionfiltermask)
+{
+	JPH_ASSERT(query && shape && worldTransform && direction && callback);
+
+	RShapeCast shapeCast = RShapeCast::sFromWorldTransform(
+		AsShape(shape),
+		JPH::Vec3(1.f, 1.f, 1.f), // scale can be embedded in worldTransform
+		ToJolt(worldTransform),
+		ToJolt(direction));
+
+	ShapeCastSettings joltSettings = ToJolt(settings);
+
+	auto joltBaseOffset = ToJolt(baseOffset);
+
+	const Jolt_CollisionFilterMask collision_filter_mask = Jolt_CollisionFilterMask(collisionfiltermask);
+
+	const BodyFilter bodyFilter = {};
+	const ShapeFilter shapeFilter = {};
+
+	JPH_ShapeCastResult result{};
+
+	switch (collectorType)
+	{
+		case JPH_CollisionCollectorType_AllHit:
+		case JPH_CollisionCollectorType_AllHitSorted:
+		{
+			AllHitCollisionCollector<CastShapeCollector> collector;
+			AsNarrowPhaseQuery(query)->CastShape(
+				shapeCast,
+				joltSettings,
+				joltBaseOffset,
+				collector,
+				collision_filter_mask,
+				collision_filter_mask,
+				bodyFilter,
+				shapeFilter
+			);
+
+			if (collector.HadHit())
+			{
+				if (collectorType == JPH_CollisionCollectorType_AllHitSorted)
+					collector.Sort();
+
+				for (auto& hit : collector.mHits)
+				{
+					FromJolt(hit.mContactPointOn1, &result.contactPointOn1);
+					FromJolt(hit.mContactPointOn2, &result.contactPointOn2);
+					FromJolt(hit.mPenetrationAxis, &result.penetrationAxis);
+					result.penetrationDepth = hit.mPenetrationDepth;
+					result.subShapeID1 = hit.mSubShapeID1.GetValue();
+					result.subShapeID2 = hit.mSubShapeID2.GetValue();
+					result.bodyID2 = hit.mBodyID2.GetIndexAndSequenceNumber();
+					result.fraction = hit.mFraction;
+					result.isBackFaceHit = hit.mIsBackFaceHit;
+					callback(userData, &result);
+				}
+			}
+
+			return collector.HadHit();
+		}
+		case JPH_CollisionCollectorType_ClosestHit:
+		{
+			ClosestHitCollisionCollector<CastShapeCollector> collector;
+			AsNarrowPhaseQuery(query)->CastShape(
+				shapeCast,
+				joltSettings,
+				joltBaseOffset,
+				collector,
+				collision_filter_mask,
+				collision_filter_mask,
+				bodyFilter,
+				shapeFilter
+			);
+
+			if (collector.HadHit())
+			{
+				FromJolt(collector.mHit.mContactPointOn1, &result.contactPointOn1);
+				FromJolt(collector.mHit.mContactPointOn2, &result.contactPointOn2);
+				FromJolt(collector.mHit.mPenetrationAxis, &result.penetrationAxis);
+				result.penetrationDepth = collector.mHit.mPenetrationDepth;
+				result.subShapeID1 = collector.mHit.mSubShapeID1.GetValue();
+				result.subShapeID2 = collector.mHit.mSubShapeID2.GetValue();
+				result.bodyID2 = collector.mHit.mBodyID2.GetIndexAndSequenceNumber();
+				result.fraction = collector.mHit.mFraction;
+				result.isBackFaceHit = collector.mHit.mIsBackFaceHit;
+				callback(userData, &result);
+			}
+
+			return collector.HadHit();
+		}
+
+		case JPH_CollisionCollectorType_AnyHit:
+		{
+			AnyHitCollisionCollector<CastShapeCollector> collector;
+			AsNarrowPhaseQuery(query)->CastShape(
+				shapeCast,
+				joltSettings,
+				joltBaseOffset,
+				collector,
+				collision_filter_mask,
+				collision_filter_mask,
+				bodyFilter,
+				shapeFilter
+			);
+
+			if (collector.HadHit())
+			{
+				FromJolt(collector.mHit.mContactPointOn1, &result.contactPointOn1);
+				FromJolt(collector.mHit.mContactPointOn2, &result.contactPointOn2);
+				FromJolt(collector.mHit.mPenetrationAxis, &result.penetrationAxis);
+				result.penetrationDepth = collector.mHit.mPenetrationDepth;
+				result.subShapeID1 = collector.mHit.mSubShapeID1.GetValue();
+				result.subShapeID2 = collector.mHit.mSubShapeID2.GetValue();
+				result.bodyID2 = collector.mHit.mBodyID2.GetIndexAndSequenceNumber();
+				result.fraction = collector.mHit.mFraction;
+				result.isBackFaceHit = collector.mHit.mIsBackFaceHit;
+				callback(userData, &result);
+			}
+
+			return collector.HadHit();
+		}
+
+		default:
+			return false;
+	}
 }
 
 bool JPH_NarrowPhaseQuery_CastShape2(const JPH_NarrowPhaseQuery* query,
